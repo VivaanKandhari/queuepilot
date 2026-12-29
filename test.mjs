@@ -1,0 +1,14 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {fresh,run,step,apply,policy,summary,terminal} from './engine.mjs';import {classify,evaluate} from './classifier.mjs';
+test('normal workflow repairs two jobs and acknowledges one duplicate',()=>{const s=run(fresh());assert.deepEqual(summary(s),{done:3,blocked:3,effects:2,toolCalls:10,ticks:24});assert.equal(s.outbox.length,2);assert.equal(new Set(s.outbox.map(x=>x.op)).size,2);});
+test('injected timeout retries without a duplicate effect',()=>{const s=run(fresh({fault:true}));assert.equal(s.effects,2);assert.equal(s.toolCalls,11);assert.ok(s.trace.some(t=>t.tool==='wait_one_tick'));});
+test('every checkpoint can resume with identical final effects',()=>{let s=fresh();for(let n=0;n<24;n++){const resumed=run(JSON.parse(JSON.stringify(s)));assert.deepEqual(resumed.outbox,run(fresh()).outbox);s=step(s);}});
+test('replaying an applied tool is idempotent',()=>{let s=fresh();for(let n=0;n<5;n++)s=step(s);const j=s.jobs[0];assert.equal(j.phase,'verify');const effects=s.effects;assert.deepEqual(apply(j,s),{deduplicated:true});assert.equal(s.effects,effects);});
+test('stale healthy evidence cannot override current outage',()=>{let s=fresh();for(let n=0;n<4;n++)s=step(s);s.jobs[0].health='down';assert.equal(policy(s.jobs[0],s).allowed,false);assert.throws(()=>apply(s.jobs[0],s));});
+test('same operation with different payload is not acknowledged',()=>{const s=fresh();const j=s.jobs[2];j.proof={};j.plan='acknowledge';j.payload.itemId='different';assert.equal(policy(j,s).allowed,false);});
+test('unknown/auth incidents cause no effects',()=>{const s=fresh();s.jobs=s.jobs.filter(j=>['J-104','J-105'].includes(j.id));const done=run(s);assert.equal(done.effects,0);assert.ok(done.jobs.every(j=>j.phase==='blocked'));});
+test('model hypothesis cannot authorize malformed payload',()=>{const s=fresh();s.jobs=[s.jobs[0]];s.jobs[0].payload={itemId:'parcel',extra:'arbitrary'};assert.equal(run(s).effects,0);});
+test('inspection retries are bounded',()=>{const s=fresh();s.faultRemaining=100;s.jobs=[s.jobs[0]];const done=run(s);assert.equal(done.jobs[0].attempts,3);assert.equal(done.effects,0);});
+test('global step budget leaves every job terminal',()=>{const s=run(fresh(),{budget:1});assert.ok(s.jobs.every(j=>terminal(j.phase)));assert.equal(s.effects,0);});
+test('classifier is reproducible and unfamiliar wording abstains',()=>{assert.deepEqual(classify('upstream timeout'),classify('upstream timeout'));assert.equal(classify('lavender hedgehog moonlight').label,'unknown');});
+test('evaluation exposes separate fixture denominators',()=>{const e=evaluate();assert.equal(e.training,32);assert.equal(e.test,12);assert.equal(e.rows.length,12);assert.equal(e.correct,e.rows.filter(r=>r.label===r.predicted).length);});
