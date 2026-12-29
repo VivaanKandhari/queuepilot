@@ -27,3 +27,8 @@ Inspection failure retries at most three times. Backoff advances logical ticks, 
 The engine tests check all checkpoint resumptions, replay idempotency, stale proof, receipt conflicts, invalid payloads, blocked auth/unknown incidents, bounded retries and budget exhaustion. They are separate from browser QA. `evaluate.mjs` prints actual classifier fixture results and executed workflow summaries. No commercial deployment, real-world reliability, novel ML algorithm or external performance benchmark is claimed.
 
 All implementation and fixtures in this directory were created on 29 December 2026. No external runtime dependencies or third-party code are included. Established TF-IDF and nearest-centroid methods are used. Scope for future work: a transactional queue adapter, independently collected incident corpus and human-reviewed policies before any production connection.
+
+## Command-line walkthrough
+
+Run node cli.mjs --checkpoint ./run.json --fault --steps 7 to execute seven transitions and save a new synthetic checkpoint. Then run node cli.mjs --checkpoint ./run.json --resume to continue. Existing files are not overwritten unless --resume is explicit. Each transition saves a temporary document and renames it before printing its trace. This local-file runner is inspectable without a browser and is separate from browser persistence QA.
+
