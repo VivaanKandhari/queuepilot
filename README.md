@@ -32,3 +32,11 @@ All implementation and fixtures in this directory were created on 29 December 20
 
 Run node cli.mjs --checkpoint ./run.json --fault --steps 7 to execute seven transitions and save a new synthetic checkpoint. Then run node cli.mjs --checkpoint ./run.json --resume to continue. Existing files are not overwritten unless --resume is explicit. Each transition saves a temporary document and renames it before printing its trace. This local-file runner is inspectable without a browser and is separate from browser persistence QA.
 
+## Bounded adversarial verification
+
+Run `node modelcheck.mjs` to reproduce explicit-state exploration of the actual transition engine. The six single-job fixtures are explored with at most one environment interference at any transition: dependency outage/recovery, two inspection timeouts, or a matching/conflicting external receipt. Each transition checks JSON reloads before and after its assumed atomic commit. Equivalent states are merged after excluding observational trace text. Budget28 bounds execution. The current run explores242states,294edges,380reload checks and52terminal states without invariant violations.
+
+The independent safety assertions require unique effects, matching effect/receipt identities, consistent effect counts and matching receipts for every successful job. A mutation test deliberately turns blocked work into success and verifies the checker detects it. Exploration exposed a validate/apply interleaving bug: a newly inserted receipt for another payload could be treated as deduplication. Execution now rejects identity conflicts and completion rechecks identity. Run `node --test test.mjs modelcheck.test.mjs` for16checks.
+
+This is bounded verification of a specified local model, not a proof for arbitrary queues. It does not explore multiple simultaneous interferences, multiple concurrent jobs/workers, filesystem power-loss behavior, arbitrary checkpoint corruption or real network delivery. Atomic checkpoint replacement is an assumption here; the file CLI does not fsync and does not promise power-loss durability. Browser locking still requires its own multi-tab verification. The classifier fixture evaluation is separate from this safety analysis.
+

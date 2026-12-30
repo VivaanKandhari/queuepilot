@@ -21,7 +21,10 @@ export function policy(job,state){
 }
 export function apply(job,state){
  const permission=policy(job,state);if(!permission.allowed)throw Error(permission.reason);
- if(state.receipts[job.op])return {deduplicated:true};
+ if(state.receipts[job.op]){
+  if(state.receipts[job.op].itemId!==(job.payload.itemId||job.payload.item_id))throw Error('Operation receipt identity conflict');
+  return {deduplicated:true};
+ }
  if(job.plan==='migrate')job.payload={itemId:job.payload.item_id};
  // Sandbox effect and receipt are committed in the same state document.
  state.outbox.push({op:job.op,itemId:job.payload.itemId});state.receipts[job.op]={itemId:job.payload.itemId};state.effects++;
@@ -41,8 +44,8 @@ export function step(previous,{budget=80}={}){
  case 'backoff':record('wait_one_tick','Logical backoff tick, not measured network latency');if(j.attempts>=3){j.phase='blocked';j.reason='Inspection retry limit';}else j.phase='inspect';break;
  case 'plan':j.plan=j.proof.receipt?'acknowledge':j.prediction.label==='schema'?'migrate':'retry';record('plan',j.plan);j.phase='validate';break;
  case 'validate':{const p=policy(j,s);record('policy',p.allowed?'allow':p.reason);j.phase=p.allowed?'apply':'blocked';j.reason=p.allowed?'':p.reason;break;}
- case 'apply':{const r=apply(j,s);s.toolCalls++;record('execute',JSON.stringify(r));j.phase='verify';break;}
- case 'verify':s.toolCalls++;if(!s.receipts[j.op]||s.outbox.filter(e=>e.op===j.op).length>1){j.phase='blocked';j.reason='Receipt/effect invariant failed';}else{j.phase='done';j.reason=j.plan==='acknowledge'?'Acknowledged existing receipt; no new effect.':'Verified receipt and sandbox effect.';}record('verify_receipt',j.reason);break;
+ case 'apply':{try{const r=apply(j,s);s.toolCalls++;record('execute',JSON.stringify(r));j.phase='verify';}catch(e){j.phase='blocked';j.reason=e.message;record('execute_rejected',j.reason);}break;}
+ case 'verify':s.toolCalls++;if(!s.receipts[j.op]||s.receipts[j.op].itemId!==(j.payload.itemId||j.payload.item_id)||s.outbox.filter(e=>e.op===j.op).length>1){j.phase='blocked';j.reason='Receipt/effect invariant failed';}else{j.phase='done';j.reason=j.plan==='acknowledge'?'Acknowledged existing receipt; no new effect.':'Verified receipt and sandbox effect.';}record('verify_receipt',j.reason);break;
  default:throw Error('Unknown phase');
  }
  return s;

@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {explore,invariant} from './modelcheck.mjs';import {fresh,step,apply} from './engine.mjs';
+test('bounded adversarial state space preserves safety across checkpoint crashes',()=>{const r=explore();assert.deepEqual(r.failures,[]);assert.ok(r.states>100);assert.ok(r.crashChecks>100);});
+test('checker detects deliberately mutated successful completion',()=>{const r=explore({transition:(s,o)=>{const n=step(s,o);if(n.jobs[0].phase==='blocked')n.jobs[0].phase='done';return n;}});assert.ok(r.failures.some(x=>x.error==='False successful completion'));});
+test('receipt inserted between validate and apply cannot acknowledge another payload',()=>{let s=fresh();s.jobs=[s.jobs[0]];for(let i=0;i<4;i++)s=step(s);assert.equal(s.jobs[0].phase,'apply');s.receipts[s.jobs[0].op]={itemId:'someone-else'};assert.throws(()=>apply(s.jobs[0],s),/identity conflict/);const n=step(s);assert.equal(n.jobs[0].phase,'blocked');assert.equal(n.effects,0);});
+test('independent invariant rejects duplicate effect records',()=>{const s=fresh();s.outbox=[{op:'x',itemId:'p'},{op:'x',itemId:'p'}];s.receipts.x={itemId:'p'};s.effects=2;assert.throws(()=>invariant(s),/Duplicate effect/);});
